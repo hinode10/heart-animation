@@ -1,0 +1,292 @@
+<!DOCTYPE HTML>
+<HTML>
+<HEAD>
+  <TITLE>Heart – Rotating Circular Text (Charmonman Font)</TITLE>
+  <meta charset="utf-8"/>
+  <!-- Import Google Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Charmonman&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      height: 100%;
+      padding: 0;
+      margin: 0;
+      background: #0b0b0b;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+    .box {
+      width: 100%;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+    }
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+    #pinkboard {
+      position: relative;
+      margin: auto;
+      height: 560px;
+      width: 560px;
+      animation: animate 1.3s infinite;
+      filter: drop-shadow(0 10px 30px rgba(255,0,0,0.28));
+    }
+    #pinkboard:before, #pinkboard:after {
+      content: '';
+      position: absolute;
+      background: radial-gradient(circle at 30% 30%, #ff3b3b, #b70000);
+      width: 110px;
+      height: 170px;
+      border-top-left-radius: 55px;
+      border-top-right-radius: 55px;
+    }
+    #pinkboard:before {
+      left: 115px;
+      transform: rotate(-45deg);
+      transform-origin: 0 100%;
+    }
+    #pinkboard:after {
+      left: 5px;
+      transform: rotate(45deg);
+      transform-origin: 100% 100%;
+    }
+    @keyframes animate {
+      0%   { transform: scale(1); }
+      30%  { transform: scale(.82); }
+      60%  { transform: scale(1.18); }
+      100% { transform: scale(1); }
+    }
+  </style>
+</HEAD>
+<BODY>
+  <div class="box">
+    <canvas id="pinkboard"></canvas>
+    <canvas id="textCanvas"></canvas>
+  </div>
+
+  <script>
+    /* ================= requestAnimationFrame polyfill ================= */
+    (function(){
+      var lastTime = 0;
+      var vendors = ['ms', 'moz', 'webkit', 'o'];
+      for (var x = 0; x < vendors.length && !window.requestAnimationFrame; ++x) {
+        window.requestAnimationFrame = window[vendors[x] + 'RequestAnimationFrame'];
+        window.cancelAnimationFrame = window[vendors[x] + 'CancelAnimationFrame'] || window[vendors[x] + 'CancelRequestAnimationFrame'];
+      }
+      if (!window.requestAnimationFrame) {
+        window.requestAnimationFrame = function(callback) {
+          var currTime = new Date().getTime();
+          var timeToCall = Math.max(0, 16 - (currTime - lastTime));
+          var id = window.setTimeout(function() { callback(currTime + timeToCall); }, timeToCall);
+          lastTime = currTime + timeToCall;
+          return id;
+        };
+      }
+      if (!window.cancelAnimationFrame) {
+        window.cancelAnimationFrame = function(id) { clearTimeout(id); };
+      }
+    })();
+
+    /* ========================== HEART PARTICLES ========================= */
+    var settings = {
+      particles: {
+        length: 2000,
+        duration: 2,
+        velocity: 100,
+        effect: -1.3,
+        size: 13,
+      },
+    };
+
+    (function(canvas) {
+      var context = canvas.getContext('2d'),
+          particles = new ParticlePool(settings.particles.length),
+          particleRate = settings.particles.length / settings.particles.duration,
+          time;
+
+      function Point(x, y) { this.x = x || 0; this.y = y || 0; }
+      Point.prototype.clone = function(){ return new Point(this.x, this.y); };
+      Point.prototype.length = function(l){
+        if (l === undefined) return Math.sqrt(this.x*this.x + this.y*this.y);
+        this.normalize(); this.x *= l; this.y *= l; return this;
+      };
+      Point.prototype.normalize = function(){
+        var l = this.length(); this.x /= l; this.y /= l; return this;
+      };
+
+      function Particle(){
+        this.position = new Point();
+        this.velocity = new Point();
+        this.acceleration = new Point();
+        this.age = 0;
+      }
+      Particle.prototype.initialize = function(x,y,dx,dy){
+        this.position.x = x;  this.position.y = y;
+        this.velocity.x = dx; this.velocity.y = dy;
+        this.acceleration.x = dx * settings.particles.effect;
+        this.acceleration.y = dy * settings.particles.effect;
+        this.age = 0;
+      };
+      Particle.prototype.update = function(dt){
+        this.position.x += this.velocity.x * dt;
+        this.position.y += this.velocity.y * dt;
+        this.velocity.x += this.acceleration.x * dt;
+        this.velocity.y += this.acceleration.y * dt;
+        this.age += dt;
+      };
+      Particle.prototype.draw = function(ctx, img){
+        function ease(t){ return (--t) * t * t + 1; }
+        var size = img.width * ease(this.age / settings.particles.duration);
+        ctx.globalAlpha = 1 - this.age / settings.particles.duration;
+        ctx.drawImage(img, this.position.x - size/2, this.position.y - size/2, size, size);
+      };
+
+      function ParticlePool(length){
+        var arr = new Array(length);
+        for (var i=0;i<length;i++) arr[i] = new Particle();
+        var firstActive = 0, firstFree = 0, duration = settings.particles.duration;
+
+        this.add = function(x,y,dx,dy){
+          arr[firstFree].initialize(x,y,dx,dy);
+          firstFree = (firstFree + 1) % length;
+          if (firstActive === firstFree) firstActive = (firstActive + 1) % length;
+        };
+        this.update = function(dt){
+          if (firstActive < firstFree) { for (var i = firstActive; i < firstFree; i++) arr[i].update(dt); }
+          if (firstFree < firstActive) {
+            for (var i = firstActive; i < length; i++) arr[i].update(dt);
+            for (var i = 0; i < firstFree; i++) arr[i].update(dt);
+          }
+          while (arr[firstActive].age >= duration && firstActive !== firstFree) {
+            firstActive = (firstActive + 1) % length;
+          }
+        };
+        this.draw = function(ctx,img){
+          if (firstActive < firstFree) { for (var i = firstActive; i < firstFree; i++) arr[i].draw(ctx,img); }
+          if (firstFree < firstActive) {
+            for (var i = firstActive; i < length; i++) arr[i].draw(ctx,img);
+            for (var i = 0; i < firstFree; i++) arr[i].draw(ctx,img);
+          }
+        };
+      }
+
+      function pointOnHeart(t){
+        return new Point(
+          160 * Math.pow(Math.sin(t), 3),
+          130 * Math.cos(t) - 50 * Math.cos(2*t) - 20 * Math.cos(3*t) - 10 * Math.cos(4*t) + 25
+        );
+      }
+
+      // Hạt màu đỏ
+      var image = (function(){
+        var c = document.createElement('canvas'), ctx = c.getContext('2d');
+        c.width = settings.particles.size; c.height = settings.particles.size;
+        function to(t){
+          var p = pointOnHeart(t);
+          p.x = settings.particles.size/2 + p.x * settings.particles.size / 350;
+          p.y = settings.particles.size/2 - p.y * settings.particles.size / 350;
+          return p;
+        }
+        ctx.beginPath();
+        var t = -Math.PI, p = to(t); ctx.moveTo(p.x, p.y);
+        while (t < Math.PI) { t += 0.01; p = to(t); ctx.lineTo(p.x, p.y); }
+        ctx.closePath();
+        ctx.fillStyle = '#FF0000';
+        ctx.fill();
+        var img = new Image(); img.src = c.toDataURL(); return img;
+      })();
+
+      function render(){
+        requestAnimationFrame(render);
+        var newTime = new Date().getTime() / 1000,
+            deltaTime = newTime - (time || newTime);
+        time = newTime;
+
+        var context = canvas.getContext('2d');
+        context.clearRect(0, 0, canvas.width, canvas.height);
+
+        var amount = particleRate * deltaTime;
+        for (var i = 0; i < amount; i++) {
+          var pos = pointOnHeart(Math.PI - 2 * Math.PI * Math.random());
+          var dir = pos.clone().length(settings.particles.velocity);
+          particles.add(canvas.width/2 + pos.x, canvas.height/2 - pos.y, dir.x, -dir.y);
+        }
+        particles.update(deltaTime);
+        particles.draw(context, image);
+      }
+
+      function resize(){
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+      }
+      window.addEventListener('resize', resize);
+      setTimeout(function(){ resize(); render(); }, 10);
+    })(document.getElementById('pinkboard'));
+
+    /* ========================== ROTATING CIRCULAR TEXT ========================= */
+    const sentence = "chúc em ling 20/10 vui vẻ, luôn xênh đẹp và hạnh phúc ^^";
+    const textCanvas = document.getElementById('textCanvas');
+    const tctx = textCanvas.getContext('2d');
+
+    let rot = 0;
+    const radius = 300;
+    const speed = 0.01;
+    const fontSize = 34;
+    const letterSpacing = 1.0;
+
+    function resizeTextCanvas(){
+      textCanvas.width  = textCanvas.clientWidth;
+      textCanvas.height = textCanvas.clientHeight;
+    }
+    window.addEventListener('resize', resizeTextCanvas);
+    resizeTextCanvas();
+
+    function drawCircularText(){
+      const W = textCanvas.width, H = textCanvas.height;
+      const cx = W/2, cy = H/2;
+
+      tctx.clearRect(0,0,W,H);
+      tctx.save();
+      tctx.translate(cx, cy);
+      tctx.rotate(rot);
+
+      // font Charmonman từ Google Fonts
+      tctx.fillStyle = "rgba(255,0,0,0.85)";
+      tctx.font = fontSize + "px 'Charmonman', cursive";
+      tctx.textAlign = "center";
+      tctx.textBaseline = "middle";
+
+      const text = sentence;
+      const N = text.length;
+      const totalAngle = Math.PI * 2 * 0.95 * letterSpacing;
+      const startAngle = -Math.PI/2 - totalAngle/2;
+
+      for (let i = 0; i < N; i++) {
+        const ch = text[i];
+        const a = startAngle + (i / Math.max(N-1,1)) * totalAngle;
+
+        const x = radius * Math.cos(a);
+        const y = radius * Math.sin(a);
+
+        tctx.save();
+        tctx.translate(x, y);
+        tctx.rotate(a + Math.PI/2);
+        tctx.fillText(ch, 0, 0);
+        tctx.restore();
+      }
+
+      tctx.restore();
+      rot += speed;
+      requestAnimationFrame(drawCircularText);
+    }
+    drawCircularText();
+  </script>
+</BODY>
+</HTML>
